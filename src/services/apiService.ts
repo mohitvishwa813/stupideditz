@@ -1,4 +1,4 @@
-import { UserProfile } from '../types';
+import { UserProfile, ValidatedCoupon } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/auth';
 
@@ -94,13 +94,38 @@ export class ApiService {
   // PAYMENT INTEGRATION (RAZORPAY)
   // ----------------------------------------------------------------------
   
-  static async createPaymentOrder(amount: number, itemType: string, itemId: string, userId: string): Promise<{ success: boolean; orderId?: string; amount?: number; currency?: string; message?: string }> {
+  static async validateCoupon(
+    code: string,
+    itemType: 'all' | 'course' | 'bundle' | 'asset',
+    amount: number
+  ): Promise<{ success: boolean; message?: string; coupon?: ValidatedCoupon }> {
+    try {
+      const paymentBaseUrl = API_BASE_URL.replace('/auth', '');
+      const res = await fetch(`${paymentBaseUrl}/payment/validate-coupon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, itemType, amount }),
+      });
+      return await res.json();
+    } catch (err) {
+      console.error('ApiService.validateCoupon error:', err);
+      return { success: false, message: 'Could not reach server to validate coupon.' };
+    }
+  }
+
+  static async createPaymentOrder(
+    amount: number,
+    itemType: string,
+    itemId: string,
+    userId: string,
+    couponCode?: string
+  ): Promise<{ success: boolean; orderId?: string; amount?: number; currency?: string; message?: string }> {
     try {
       const paymentBaseUrl = API_BASE_URL.replace('/auth', '');
       const res = await fetch(`${paymentBaseUrl}/payment/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, itemType, itemId, userId }),
+        body: JSON.stringify({ amount, itemType, itemId, userId, couponCode }),
       });
       return await res.json();
     } catch (err) {

@@ -107,7 +107,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 id="hero-enrolled-continue-btn"
               >
                 <GraduationCap className="w-5 h-5" />
-                Go to My Enrolled Courses
+                Open Learning Dashboard
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : hasPublishedCourses ? (
@@ -286,15 +286,40 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
         {/* Dynamic Metric Counter Bar */}
         <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-4xl mx-auto">
-          <div className="glass-card p-4 rounded-2xl border border-slate-700/60 text-center glass-card-hover">
-            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">100% Live</div>
-            <div className="text-xs text-slate-400 mt-1 font-medium font-mono">Saturday Doubt Clearing</div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.playClick();
+              const elem = document.getElementById('recorded-bundles-section');
+              if (elem) elem.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="glass-card p-4 rounded-2xl border border-slate-700/60 hover:border-emerald-500/50 text-center glass-card-hover cursor-pointer transition-all group"
+            id="hero-recorded-card-btn"
+          >
+            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 group-hover:scale-105 transition-transform">
+              15+ Hours Recorded
+            </div>
+            <div className="text-xs text-slate-400 mt-1 font-medium font-mono">
+              Lifetime Access • Click to Watch Lectures →
+            </div>
+          </button>
 
-          <div className="glass-card p-4 rounded-2xl border border-slate-700/60 text-center glass-card-hover">
-            <div className="text-2xl sm:text-3xl font-extrabold text-blue-400">Creator Assets</div>
-            <div className="text-xs text-slate-400 mt-1 font-medium">SFX, LUTs & Fusion Nodes</div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.playClick();
+              onExploreAssets();
+            }}
+            className="glass-card p-4 rounded-2xl border border-slate-700/60 hover:border-blue-500/50 text-center glass-card-hover cursor-pointer transition-all group"
+            id="hero-assets-card-btn"
+          >
+            <div className="text-2xl sm:text-3xl font-extrabold text-blue-400 group-hover:scale-105 transition-transform">
+              Creator Assets
+            </div>
+            <div className="text-xs text-slate-400 mt-1 font-medium">
+              SFX, LUTs & Fusion Nodes →
+            </div>
+          </button>
         </div>
       </div>
     </section>

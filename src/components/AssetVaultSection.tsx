@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { VideoAsset, AssetCategory, UserProfile, BundlePromo } from '../types';
+import { VideoAsset, AssetCategory, UserProfile, BundlePromo, ValidatedCoupon } from '../types';
 import { 
   Download, 
   Play, 
@@ -16,7 +16,8 @@ import {
   Filter,
   Flame,
   ArrowDownToLine,
-  FolderArchive
+  FolderArchive,
+  Ticket
 } from 'lucide-react';
 import { soundFx } from '../utils/soundEffects';
 import confetti from 'canvas-confetti';
@@ -42,6 +43,120 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isProcessingBundle, setIsProcessingBundle] = useState(false);
   const [hasJustPurchased, setHasJustPurchased] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<ValidatedCoupon | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+  const [isBundleCouponOpen, setIsBundleCouponOpen] = useState(false);
+  const [isVaultCouponOpen, setIsVaultCouponOpen] = useState(false);
+
+  // Per-card coupon state for individual paid asset packs
+  const [cardCouponInputs, setCardCouponInputs] = useState<Record<string, string>>({});
+  const [cardAppliedCoupons, setCardAppliedCoupons] = useState<Record<string, ValidatedCoupon>>({});
+  const [cardCouponErrors, setCardCouponErrors] = useState<Record<string, string>>({});
+  const [validatingCardId, setValidatingCardId] = useState<string | null>(null);
+  const [openCardCoupons, setOpenCardCoupons] = useState<Record<string, boolean>>({});
+
+  // Collapse open coupon boxes when clicking outside (if not yet applied)
+  useEffect(() => {
+    const anyCardOpen = Object.values(openCardCoupons).some(Boolean);
+    if (!isBundleCouponOpen && !isVaultCouponOpen && !anyCardOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-coupon-box="true"]')) {
+        setIsBundleCouponOpen(false);
+        setIsVaultCouponOpen(false);
+        setOpenCardCoupons({});
+        setCouponError('');
+        setCardCouponErrors({});
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isBundleCouponOpen, isVaultCouponOpen, openCardCoupons]);
+
+  const handleApplyCardCoupon = async (e: React.FormEvent, asset: VideoAsset) => {
+    e.preventDefault();
+    const code = (cardCouponInputs[asset.id] || '').trim();
+    setCardCouponErrors(prev => ({ ...prev, [asset.id]: '' }));
+    if (!code) {
+      setCardCouponErrors(prev => ({ ...prev, [asset.id]: 'Enter coupon code.' }));
+      return;
+    }
+
+    setValidatingCardId(asset.id);
+    const res = await ApiService.validateCoupon(code, 'asset', asset.price);
+    setValidatingCardId(null);
+
+    if (res.success && res.coupon) {
+      soundFx.playPop();
+      setCardAppliedCoupons(prev => ({ ...prev, [asset.id]: res.coupon! }));
+    } else {
+      soundFx.playGlitch();
+      setCardCouponErrors(prev => ({ ...prev, [asset.id]: res.message || 'Invalid code.' }));
+    }
+  };
+
+  const handleRemoveCardCoupon = (assetId: string) => {
+    soundFx.playClick();
+    setCardAppliedCoupons(prev => {
+      const next = { ...prev };
+      delete next[assetId];
+      return next;
+    });
+    setCardCouponInputs(prev => ({ ...prev, [assetId]: '' }));
+    setCardCouponErrors(prev => ({ ...prev, [assetId]: '' }));
+  };
+
+  const getAssetCouponAndPrice = (asset: VideoAsset): { coupon?: ValidatedCoupon; finalPrice: number } => {
+    const perCard = cardAppliedCoupons[asset.id];
+    if (perCard) {
+      return { coupon: perCard, finalPrice: perCard.finalAmount };
+    }
+    if (appliedCoupon && (appliedCoupon.appliesTo === 'all' || appliedCoupon.appliesTo === 'asset')) {
+      const discount =
+        appliedCoupon.discountType === 'flat'
+          ? Math.min(asset.price, Math.round(appliedCoupon.discountValue))
+          : Math.round(asset.price * (appliedCoupon.discountValue / 100));
+      return { coupon: appliedCoupon, finalPrice: Math.max(1, asset.price - discount) };
+    }
+    return { finalPrice: asset.price };
+  };
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCouponError('');
+    if (!couponCode.trim()) {
+      setCouponError('Enter a coupon code.');
+      return;
+    }
+
+    const baseAmount = bundlePromo ? bundlePromo.currentPrice : 1099;
+    setIsValidatingCoupon(true);
+    let res = await ApiService.validateCoupon(couponCode.trim(), bundlePromo ? 'bundle' : 'asset', baseAmount);
+    if (!res.success && bundlePromo && res.message?.toLowerCase().includes('assets')) {
+      res = await ApiService.validateCoupon(couponCode.trim(), 'asset', baseAmount);
+    }
+    setIsValidatingCoupon(false);
+
+    if (res.success && res.coupon) {
+      soundFx.playPop();
+      setAppliedCoupon(res.coupon);
+    } else {
+      soundFx.playGlitch();
+      setAppliedCoupon(null);
+      setCouponError(res.message || 'Invalid coupon code.');
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    soundFx.playClick();
+    setAppliedCoupon(null);
+    setCouponCode('');
+    setCouponError('');
+  };
 
   const hasPurchasedBundle = (bundlePromo ? currentUser?.purchasedAssets?.includes(bundlePromo.id) : false) || 
     currentUser?.orderHistory?.some(o => o.itemType === 'bundle' && o.status === 'paid') || 
@@ -90,7 +205,13 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
         return;
       }
 
-      const orderRes = await ApiService.createPaymentOrder(bundlePromo.currentPrice, 'bundle', bundlePromo.id, currentUser.id);
+      const orderRes = await ApiService.createPaymentOrder(
+        bundlePromo.currentPrice,
+        'bundle',
+        bundlePromo.id,
+        currentUser.id,
+        appliedCoupon?.code
+      );
       
       if (!orderRes.success || !orderRes.orderId) {
         alert('Failed to initialize secure checkout. Please try again.');
@@ -246,7 +367,14 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
           return;
         }
 
-        const orderRes = await ApiService.createPaymentOrder(asset.price, 'asset', asset.id, currentUser.id);
+        const { coupon: applicableAssetCoupon } = getAssetCouponAndPrice(asset);
+        const orderRes = await ApiService.createPaymentOrder(
+          asset.price,
+          'asset',
+          asset.id,
+          currentUser.id,
+          applicableAssetCoupon?.code
+        );
         
         if (!orderRes.success || !orderRes.orderId) {
           alert('Failed to initialize secure checkout. Please try again.');
@@ -456,9 +584,73 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
             </div>
             <div className="relative z-10 flex flex-col items-center md:items-end gap-3 shrink-0">
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-white">₹{bundlePromo.currentPrice}</span>
-                <span className="text-sm text-slate-500 line-through">₹{bundlePromo.originalPrice}</span>
+                <span className="text-3xl font-black text-white">
+                  ₹{(appliedCoupon && (appliedCoupon.appliesTo === 'all' || appliedCoupon.appliesTo === 'bundle')
+                    ? appliedCoupon.finalAmount
+                    : bundlePromo.currentPrice).toLocaleString('en-IN')}
+                </span>
+                <span className="text-sm text-slate-500 line-through">
+                  ₹{(appliedCoupon && (appliedCoupon.appliesTo === 'all' || appliedCoupon.appliesTo === 'bundle')
+                    ? bundlePromo.currentPrice
+                    : bundlePromo.originalPrice).toLocaleString('en-IN')}
+                </span>
               </div>
+              {!hasPurchasedBundle && (
+                <div data-coupon-box="true">
+                {!isBundleCouponOpen && !appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFx.playClick();
+                      setIsBundleCouponOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-xs font-bold text-blue-300 transition-all cursor-pointer"
+                  >
+                    <Ticket className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Have a coupon code?</span>
+                  </button>
+                ) : (
+                  <form onSubmit={handleApplyCoupon} className="flex gap-1.5 w-full max-w-[260px]">
+                    <input
+                      type="text"
+                      placeholder="ENTER COUPON CODE"
+                      value={couponCode}
+                      disabled={Boolean(appliedCoupon) || isValidatingCoupon}
+                      onChange={e => setCouponCode(e.target.value.toUpperCase())}
+                      autoFocus
+                      className="flex-1 min-w-0 bg-[#0b0e18] border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-[11px] uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                    />
+                    {appliedCoupon ? (
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="px-2.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold rounded-lg shrink-0"
+                      >
+                        Clear
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={isValidatingCoupon}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 rounded-lg shrink-0 disabled:opacity-50"
+                      >
+                        {isValidatingCoupon ? '...' : 'Apply'}
+                      </button>
+                    )}
+                  </form>
+                )}
+                </div>
+              )}
+              {appliedCoupon && (
+                <p className="text-[11px] text-emerald-400 font-mono font-bold">
+                  ✓ {appliedCoupon.code} applied (-₹{appliedCoupon.discountAmount.toLocaleString('en-IN')})
+                </p>
+              )}
+              {couponError && (
+                <p className="text-[11px] text-rose-400 font-mono font-bold">
+                  ⚠️ {couponError}
+                </p>
+              )}
               <button 
                 onClick={handlePurchaseBundle}
                 disabled={isProcessingBundle}
@@ -485,6 +677,94 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
           </div>
         </div>
         )}
+
+        {/* Standalone Promo Code Bar for Asset Packs & Bundles */}
+        <div
+          data-coupon-box="true"
+          className="bg-[#111420] border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          {!isVaultCouponOpen && !appliedCoupon ? (
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.playClick();
+                setIsVaultCouponOpen(true);
+              }}
+              className="flex items-center gap-2.5 text-left group cursor-pointer w-full"
+            >
+              <div className="w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0 group-hover:bg-blue-500/25 transition-colors">
+                <Ticket className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-blue-400 group-hover:text-blue-300 transition-colors">
+                  Have a coupon code?
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Click here to apply a promo code to paid Asset Packs or the All-in-One Bundle.
+                </p>
+              </div>
+            </button>
+          ) : (
+            <>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+                  <Ticket className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-white">Apply Coupon Code</p>
+                  <p className="text-[11px] text-slate-400">
+                    Validates for paid Asset Packs or the All-in-One Bundle.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:items-end gap-1.5 w-full sm:w-auto">
+                <form onSubmit={handleApplyCoupon} className="flex gap-2 w-full sm:w-auto">
+                  <input
+                    type="text"
+                    placeholder="ENTER COUPON CODE"
+                    value={couponCode}
+                    disabled={Boolean(appliedCoupon) || isValidatingCoupon}
+                    onChange={e => setCouponCode(e.target.value.toUpperCase())}
+                    autoFocus
+                    className="flex-1 sm:w-48 bg-[#0b0e18] border border-slate-700/80 rounded-xl px-3 py-2 text-xs uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                  />
+                  {appliedCoupon ? (
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="px-4 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold rounded-xl shrink-0"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={isValidatingCoupon}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white rounded-xl shrink-0 disabled:opacity-50"
+                    >
+                      {isValidatingCoupon ? 'Checking...' : 'Apply'}
+                    </button>
+                  )}
+                </form>
+                {appliedCoupon && (
+                  <p className="text-[11px] text-emerald-400 font-mono font-bold">
+                    ✓ "{appliedCoupon.code}" applied (
+                    {appliedCoupon.discountType === 'flat'
+                      ? `₹${appliedCoupon.discountValue.toLocaleString('en-IN')} OFF`
+                      : `${appliedCoupon.discountValue}% OFF`}
+                    )
+                  </p>
+                )}
+                {couponError && (
+                  <p className="text-[11px] text-rose-400 font-mono font-bold">
+                    ⚠️ {couponError}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
 
         {/* Assets Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -528,7 +808,7 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
                       </span>
                     ) : (
                       <span className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 text-white font-black font-mono border border-cyan-400/50 text-xs tracking-wider shadow-xl shadow-blue-600/40 backdrop-blur-md">
-                        ₹{asset.price} INR
+                        ₹{getAssetCouponAndPrice(asset).finalPrice.toLocaleString('en-IN')} INR
                       </span>
                     )}
                   </div>
@@ -586,6 +866,66 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
                     )}
                   </div>
 
+                  {/* Inline Coupon Code Input per Paid Card */}
+                  {!asset.isFreeSample && asset.price > 0 && !isAlreadyPurchased && (
+                    <div className="pt-2" data-coupon-box="true">
+                      {!openCardCoupons[asset.id] && !cardAppliedCoupons[asset.id] ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFx.playClick();
+                            setOpenCardCoupons(prev => ({ ...prev, [asset.id]: true }));
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-[11px] font-bold text-blue-300 transition-all cursor-pointer"
+                        >
+                          <Ticket className="w-3 h-3 text-blue-400" />
+                          <span>Have a coupon code?</span>
+                        </button>
+                      ) : (
+                        <>
+                          <form onSubmit={(e) => handleApplyCardCoupon(e, asset)} className="flex gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="ENTER COUPON CODE"
+                              value={cardCouponInputs[asset.id] || ''}
+                              disabled={Boolean(cardAppliedCoupons[asset.id]) || validatingCardId === asset.id}
+                              onChange={e => setCardCouponInputs(prev => ({ ...prev, [asset.id]: e.target.value.toUpperCase() }))}
+                              autoFocus
+                              className="flex-1 min-w-0 bg-[#0b0e18] border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-[11px] uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                            {cardAppliedCoupons[asset.id] ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCardCoupon(asset.id)}
+                                className="px-2.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold rounded-lg shrink-0"
+                              >
+                                Clear
+                              </button>
+                            ) : (
+                              <button
+                                type="submit"
+                                disabled={validatingCardId === asset.id}
+                                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 rounded-lg shrink-0 disabled:opacity-50"
+                              >
+                                {validatingCardId === asset.id ? '...' : 'Apply'}
+                              </button>
+                            )}
+                          </form>
+                          {cardAppliedCoupons[asset.id] && (
+                            <p className="text-[10px] text-emerald-400 font-mono font-bold mt-1">
+                              ✓ {cardAppliedCoupons[asset.id].code} applied (-₹{cardAppliedCoupons[asset.id].discountAmount.toLocaleString('en-IN')})
+                            </p>
+                          )}
+                          {cardCouponErrors[asset.id] && (
+                            <p className="text-[10px] text-rose-400 font-mono font-bold mt-1">
+                              ⚠️ {cardCouponErrors[asset.id]}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   {/* Footer Stats & Download CTA */}
                   <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
                     <div className="text-[11px] text-slate-500 font-mono">
@@ -624,7 +964,11 @@ export const AssetVaultSection: React.FC<AssetVaultSectionProps> = ({
                       ) : (
                         <>
                           <Download className="w-3.5 h-3.5" />
-                          <span>{asset.isFreeSample ? 'Free Sample' : 'Get Pack'}</span>
+                          <span>
+                            {asset.isFreeSample
+                              ? 'Free Sample'
+                              : `Get Pack (₹${getAssetCouponAndPrice(asset).finalPrice.toLocaleString('en-IN')})`}
+                          </span>
                         </>
                       )}
                     </button>

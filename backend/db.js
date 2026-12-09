@@ -60,6 +60,28 @@ export async function initDbSchema() {
         status TEXT DEFAULT 'created',
         item_type TEXT,
         item_id TEXT,
+        coupon_code TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    try {
+      await db.execute(`ALTER TABLE payment_orders ADD COLUMN coupon_code TEXT`);
+    } catch {
+      // Column may already exist
+    }
+
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS coupons (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        discount_type TEXT NOT NULL DEFAULT 'percent',
+        discount_value REAL NOT NULL,
+        applies_to TEXT NOT NULL DEFAULT 'all',
+        max_uses INTEGER,
+        used_count INTEGER DEFAULT 0,
+        is_active INTEGER DEFAULT 1,
+        expires_at TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `);

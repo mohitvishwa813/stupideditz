@@ -1,6 +1,7 @@
 import { CourseSession, VideoAsset, YouTubeBreakdown, BundlePromo, RegisteredStudent, MockTestQuestion, HeroShowcaseOption } from '../types';
 
 export const INITIAL_BUNDLE_PROMO: BundlePromo = {
+  id: 'main_promo',
   badgeText: 'Limited Time Cohort Bundle',
   title: 'Unlock Every Premium Pack Instantly',
   description: 'Get the Most Premium Assets, 9GB Basic Pack, Fusion Pack, and all SFX libraries (15GB+ total) for a one-time price. Everything you need for high-retention documentary editing.',

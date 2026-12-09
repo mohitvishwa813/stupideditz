@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { RecordedBundle, UserProfile } from '../types';
+import React, { useState, useEffect } from 'react';
+import { RecordedBundle, UserProfile, ValidatedCoupon } from '../types';
 import { 
   Film, 
   Sparkles, 
@@ -12,7 +12,8 @@ import {
   Check, 
   Layers, 
   ShieldCheck,
-  Video
+  Video,
+  Ticket
 } from 'lucide-react';
 import { soundFx } from '../utils/soundEffects';
 import confetti from 'canvas-confetti';
@@ -33,6 +34,26 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
   onOpenStudentPortal
 }) => {
   const [processingBundleId, setProcessingBundleId] = useState<string | null>(null);
+  const [couponInputs, setCouponInputs] = useState<Record<string, string>>({});
+  const [appliedCoupons, setAppliedCoupons] = useState<Record<string, ValidatedCoupon>>({});
+  const [couponErrors, setCouponErrors] = useState<Record<string, string>>({});
+  const [validatingBundleId, setValidatingBundleId] = useState<string | null>(null);
+  const [openCouponBundleIds, setOpenCouponBundleIds] = useState<Record<string, boolean>>({});
+
+  // Collapse open coupon inputs when clicking outside
+  useEffect(() => {
+    const hasAnyOpen = Object.values(openCouponBundleIds).some(Boolean);
+    if (!hasAnyOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-coupon-box="true"]')) {
+        setOpenCouponBundleIds({});
+        setCouponErrors({});
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [openCouponBundleIds]);
 
   // Filter only published bundles
   const visibleBundles = bundles.filter(b => b.isPublished !== false);
@@ -40,6 +61,39 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
   if (!visibleBundles || visibleBundles.length === 0) {
     return null;
   }
+
+  const handleApplyCoupon = async (e: React.FormEvent, bundle: RecordedBundle) => {
+    e.preventDefault();
+    const code = (couponInputs[bundle.id] || '').trim();
+    setCouponErrors(prev => ({ ...prev, [bundle.id]: '' }));
+    if (!code) {
+      setCouponErrors(prev => ({ ...prev, [bundle.id]: 'Enter a coupon code.' }));
+      return;
+    }
+
+    setValidatingBundleId(bundle.id);
+    const res = await ApiService.validateCoupon(code, 'bundle', bundle.price);
+    setValidatingBundleId(null);
+
+    if (res.success && res.coupon) {
+      soundFx.playPop();
+      setAppliedCoupons(prev => ({ ...prev, [bundle.id]: res.coupon! }));
+    } else {
+      soundFx.playGlitch();
+      setCouponErrors(prev => ({ ...prev, [bundle.id]: res.message || 'Invalid coupon code.' }));
+    }
+  };
+
+  const handleRemoveCoupon = (bundleId: string) => {
+    soundFx.playClick();
+    setAppliedCoupons(prev => {
+      const next = { ...prev };
+      delete next[bundleId];
+      return next;
+    });
+    setCouponInputs(prev => ({ ...prev, [bundleId]: '' }));
+    setCouponErrors(prev => ({ ...prev, [bundleId]: '' }));
+  };
 
   const handlePurchase = async (bundle: RecordedBundle) => {
     if (!currentUser) {
@@ -69,7 +123,14 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
         return;
       }
 
-      const orderRes = await ApiService.createPaymentOrder(bundle.price, 'bundle', bundle.id, currentUser.id);
+      const appliedCoupon = appliedCoupons[bundle.id];
+      const orderRes = await ApiService.createPaymentOrder(
+        bundle.price,
+        'bundle',
+        bundle.id,
+        currentUser.id,
+        appliedCoupon?.code
+      );
 
       if (!orderRes.success || !orderRes.orderId) {
         alert('Failed to initialize secure checkout. Please try again.');
@@ -175,6 +236,9 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
               currentUser?.purchasedAssets?.includes(bundle.id) ||
               currentUser?.orderHistory?.some(o => o.itemId === bundle.id && o.status === 'paid');
             const isProcessing = processingBundleId === bundle.id;
+            const appliedCoupon = appliedCoupons[bundle.id];
+            const effectivePrice = appliedCoupon ? appliedCoupon.finalAmount : bundle.price;
+            const couponError = couponErrors[bundle.id];
 
             return (
               <div
@@ -243,22 +307,82 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
                     </div>
                   </div>
 
+                  {/* Promo Code & Pricing Actions */}
+                  {!isPurchased && (
+                    <div className="mt-6" data-coupon-box="true">
+                      {!openCouponBundleIds[bundle.id] && !appliedCoupon ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFx.playClick();
+                            setOpenCouponBundleIds(prev => ({ ...prev, [bundle.id]: true }));
+                          }}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-xs font-bold text-purple-300 transition-all cursor-pointer shadow-sm shadow-purple-500/10"
+                        >
+                          <Ticket className="w-3.5 h-3.5 text-purple-400" />
+                          <span>Have a coupon code?</span>
+                        </button>
+                      ) : (
+                        <div className="bg-[#131727] border border-slate-800/90 rounded-2xl p-3">
+                          <form onSubmit={(e) => handleApplyCoupon(e, bundle)} className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="ENTER COUPON CODE"
+                              value={couponInputs[bundle.id] || ''}
+                              disabled={Boolean(appliedCoupon) || validatingBundleId === bundle.id}
+                              onChange={e => setCouponInputs(prev => ({ ...prev, [bundle.id]: e.target.value.toUpperCase() }))}
+                              autoFocus
+                              className="flex-1 bg-[#0b0e18] border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 disabled:opacity-60"
+                            />
+                            {appliedCoupon ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCoupon(bundle.id)}
+                                className="px-3.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold rounded-xl transition-colors shrink-0"
+                              >
+                                Remove
+                              </button>
+                            ) : (
+                              <button
+                                type="submit"
+                                disabled={validatingBundleId === bundle.id}
+                                className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 rounded-xl transition-colors shrink-0 disabled:opacity-50"
+                              >
+                                {validatingBundleId === bundle.id ? 'Checking...' : 'Apply'}
+                              </button>
+                            )}
+                          </form>
+                          {appliedCoupon && (
+                            <p className="text-[11px] text-emerald-400 font-bold font-mono mt-1.5">
+                              ✓ "{appliedCoupon.code}" applied (-₹{appliedCoupon.discountAmount.toLocaleString('en-IN')})
+                            </p>
+                          )}
+                          {couponError && (
+                            <p className="text-[11px] text-rose-400 font-bold font-mono mt-1.5">
+                              ⚠️ {couponError}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Pricing and Actions */}
-                  <div className="mt-8 pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                  <div className="mt-6 pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                     <div>
                       <div className="flex items-center gap-3 mb-1">
                         <span className="text-3xl font-extrabold text-white font-mono">
-                          ₹{bundle.price.toLocaleString('en-IN')}
+                          ₹{effectivePrice.toLocaleString('en-IN')}
                         </span>
-                        {bundle.originalPrice && bundle.originalPrice > bundle.price && (
+                        {bundle.originalPrice && bundle.originalPrice > effectivePrice && (
                           <span className="text-[11px] font-mono text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/30 font-semibold uppercase tracking-wider">
-                            {Math.round(((bundle.originalPrice - bundle.price) / bundle.originalPrice) * 100)}% OFF
+                            {Math.round(((bundle.originalPrice - effectivePrice) / bundle.originalPrice) * 100)}% OFF
                           </span>
                         )}
                       </div>
-                      {bundle.originalPrice && (
+                      {(appliedCoupon || bundle.originalPrice) && (
                         <span className="text-sm text-slate-500 line-through font-mono">
-                          ₹{bundle.originalPrice.toLocaleString('en-IN')}
+                          ₹{(appliedCoupon ? bundle.price : bundle.originalPrice).toLocaleString('en-IN')}
                         </span>
                       )}
                     </div>
@@ -290,7 +414,7 @@ export const RecordedBundlesSection: React.FC<RecordedBundlesSectionProps> = ({
                           ) : (
                             <>
                               <Sparkles className="w-4 h-4 text-purple-200" />
-                              <span>Buy Recorded Bundle (₹{bundle.price.toLocaleString('en-IN')})</span>
+                              <span>Buy Recorded Bundle (₹{effectivePrice.toLocaleString('en-IN')})</span>
                               <ArrowRight className="w-4 h-4" />
                             </>
                           )}

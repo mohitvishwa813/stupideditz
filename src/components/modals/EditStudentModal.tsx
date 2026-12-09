@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { RegisteredStudent } from '../../types';
-import { X, Save, Mail, User, Calendar, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { X, Save, Mail, User, Calendar, Phone, Globe } from 'lucide-react';
 import { soundFx } from '../../utils/soundEffects';
+import { COUNTRIES } from '../../utils/countries';
 
 interface EditStudentModalProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState('');
   const [batch, setBatch] = useState('');
   const [completedDays, setCompletedDays] = useState(0);
   const [status, setStatus] = useState<'Active' | 'Suspended'>('Active');
@@ -33,9 +36,11 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
     if (student) {
       setName(student.name);
       setEmail(student.email);
+      setPhone(student.phone || '');
+      setCountry(student.country && student.country !== '—' ? student.country : '');
       setBatch(student.batch);
       setCompletedDays(student.completedDays || 0);
-      setStatus(student.status || 'Active');
+      setStatus((student.status === 'Suspended' ? 'Suspended' : 'Active'));
     }
   }, [student]);
 
@@ -49,6 +54,8 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
       ...student,
       name: name.trim(),
       email: email.trim().toLowerCase(),
+      phone: phone.trim(),
+      country: country.trim() || '—',
       batch: batch,
       completedDays: Number(completedDays),
       status: status,
@@ -83,7 +90,7 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
           <div>
             <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 font-mono">
               Student Name
@@ -113,6 +120,48 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
                 onChange={e => setEmail(e.target.value)}
                 className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 font-mono">
+                Country
+              </label>
+              <div className="relative">
+                <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  value={country}
+                  onChange={e => setCountry(e.target.value)}
+                  className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 appearance-none cursor-pointer"
+                >
+                  <option value="" className="bg-[#161a29] text-slate-400">Select Country</option>
+                  {country && !COUNTRIES.some(c => c.name === country) && (
+                    <option value={country} className="bg-[#161a29] text-white">{country}</option>
+                  )}
+                  {COUNTRIES.map(c => (
+                    <option key={c.code} value={c.name} className="bg-[#161a29] text-white">
+                      {c.name} ({c.dialCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 font-mono">
+                Phone Number
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  placeholder="+91 98765 43210"
+                  value={phone}
+                  onChange={e => setPhone(e.target.value)}
+                  className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
             </div>
           </div>
 

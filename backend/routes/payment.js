@@ -20,21 +20,121 @@ const getRazorpayInstance = () => {
   });
 };
 
+// Helper to validate a coupon code against Turso DB
+async function evaluateCoupon(rawCode, itemType, baseAmount) {
+  const cleanCode = String(rawCode || '').trim().toUpperCase();
+  if (!cleanCode) {
+    return { valid: false, message: 'Please enter a coupon code.' };
+  }
+
+  const res = await db.execute({
+    sql: `SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1`,
+    args: [cleanCode]
+  });
+
+  if (res.rows.length === 0) {
+    return { valid: false, message: 'Invalid coupon code.' };
+  }
+
+  const c = res.rows[0];
+  if (Number(c.is_active) !== 1) {
+    return { valid: false, message: 'This coupon is currently inactive.' };
+  }
+
+  if (c.expires_at) {
+    const exp = new Date(String(c.expires_at));
+    if (!isNaN(exp.getTime()) && exp.getTime() < Date.now()) {
+      return { valid: false, message: 'This coupon has expired.' };
+    }
+  }
+
+  if (c.max_uses !== null && c.max_uses !== undefined && Number(c.used_count || 0) >= Number(c.max_uses)) {
+    return { valid: false, message: 'This coupon has reached its usage limit.' };
+  }
+
+  const appliesTo = String(c.applies_to || 'all');
+  if (appliesTo !== 'all' && itemType && appliesTo !== itemType) {
+    const labelMap = { course: 'courses', bundle: 'bundles', asset: 'assets' };
+    return { valid: false, message: `This coupon only applies to ${labelMap[appliesTo] || appliesTo}.` };
+  }
+
+  const discountType = String(c.discount_type || 'percent');
+  const discountValue = Number(c.discount_value || 0);
+  const amountNum = Number(baseAmount || 0);
+
+  let discountAmount = 0;
+  if (discountType === 'flat') {
+    discountAmount = Math.min(amountNum, Math.round(discountValue));
+  } else {
+    discountAmount = Math.round(amountNum * (Math.min(100, Math.max(0, discountValue)) / 100));
+  }
+
+  const finalAmount = Math.max(1, amountNum - discountAmount);
+
+  return {
+    valid: true,
+    coupon: {
+      id: String(c.id),
+      code: String(c.code),
+      discountType,
+      discountValue,
+      appliesTo,
+      discountAmount,
+      finalAmount
+    }
+  };
+}
+
+// ----------------------------------------------------------------------
+// 0. VALIDATE COUPON CODE
+// ----------------------------------------------------------------------
+router.post('/validate-coupon', async (req, res) => {
+  try {
+    const { code, itemType = 'all', amount = 0 } = req.body;
+    const evaluation = await evaluateCoupon(code, itemType, amount);
+
+    if (!evaluation.valid) {
+      return res.status(400).json({ success: false, message: evaluation.message });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Coupon applied!',
+      coupon: evaluation.coupon
+    });
+  } catch (err) {
+    console.error('Validate Coupon Error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to validate coupon.' });
+  }
+});
+
 // ----------------------------------------------------------------------
 // 1. CREATE PAYMENT ORDER
 // ----------------------------------------------------------------------
 router.post('/create-order', async (req, res) => {
   try {
-    const { amount, currency = 'INR', itemType, itemId, userId } = req.body;
+    const { amount, currency = 'INR', itemType, itemId, userId, couponCode } = req.body;
 
     if (!amount || !userId) {
       return res.status(400).json({ success: false, message: 'Amount and User ID are required.' });
     }
 
+    let finalAmount = Number(amount);
+    let appliedCouponCode = null;
+
+    if (couponCode && String(couponCode).trim()) {
+      const evaluation = await evaluateCoupon(couponCode, itemType || 'all', finalAmount);
+      if (!evaluation.valid) {
+        return res.status(400).json({ success: false, message: evaluation.message });
+      }
+      finalAmount = evaluation.coupon.finalAmount;
+      appliedCouponCode = evaluation.coupon.code;
+    }
+
     const instance = getRazorpayInstance();
 
     const options = {
-      amount: amount * 100, // Razorpay amount is in paise
+      amount: Math.round(finalAmount * 100), // Razorpay amount is in paise
       currency,
       receipt: `receipt_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     };
@@ -44,9 +144,9 @@ router.post('/create-order', async (req, res) => {
     // Save order intent in DB
     const orderRecordId = `ord-${Date.now()}`;
     await db.execute({
-      sql: `INSERT INTO payment_orders (id, user_id, razorpay_order_id, amount, currency, item_type, item_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [orderRecordId, userId, order.id, amount, currency, itemType || 'course', itemId || '']
+      sql: `INSERT INTO payment_orders (id, user_id, razorpay_order_id, amount, currency, item_type, item_id, coupon_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [orderRecordId, userId, order.id, finalAmount, currency, itemType || 'course', itemId || '', appliedCouponCode]
     });
 
     return res.json({
@@ -97,6 +197,23 @@ router.post('/verify-signature', async (req, res) => {
         sql: `UPDATE payment_orders SET status = 'paid' WHERE razorpay_order_id = ?`,
         args: [razorpay_order_id]
       });
+
+      // 1b. Increment coupon usage count if a coupon was applied
+      try {
+        const orderLookup = await db.execute({
+          sql: `SELECT coupon_code FROM payment_orders WHERE razorpay_order_id = ? LIMIT 1`,
+          args: [razorpay_order_id]
+        });
+        const usedCoupon = orderLookup.rows[0]?.coupon_code;
+        if (usedCoupon) {
+          await db.execute({
+            sql: `UPDATE coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE UPPER(code) = ?`,
+            args: [String(usedCoupon).trim().toUpperCase()]
+          });
+        }
+      } catch (couponErr) {
+        console.warn('Coupon usage increment note:', couponErr);
+      }
 
       // 2. Insert Payment Log
       const logId = `log-${Date.now()}`;

@@ -10,7 +10,9 @@ import {
   EnrolledCourseInfo,
   SessionType,
   HeroShowcaseOption,
-  RecordedBundle
+  RecordedBundle,
+  BundlePromo,
+  Coupon
 } from '../types';
 import { INITIAL_SESSIONS, INITIAL_ASSETS, INITIAL_YOUTUBE_BREAKDOWNS, INITIAL_STUDENTS, INITIAL_HERO_OPTIONS } from '../data/initialData';
 import { COURSES_CATALOG, DEFAULT_ENROLLED_COURSES } from '../data/coursesData';
@@ -763,7 +765,7 @@ export class DbService {
         // Column may already exist
       }
       let res = await turso.execute(`
-        SELECT u.id, u.full_name, u.email, u.country, u.avatar_url, u.status as user_status, u.created_at,
+        SELECT u.id, u.full_name, u.email, u.phone, u.country, u.avatar_url, u.status as user_status, u.created_at,
                (SELECT COUNT(*) FROM payment_orders p WHERE p.user_id = u.id AND p.status = 'paid' AND (p.item_type = 'course' OR p.item_type = 'bundle')) as purchases_count
         FROM users u 
         WHERE u.role = 'student'
@@ -776,6 +778,7 @@ export class DbService {
           id: String(r.id),
           name: String(r.full_name || 'Student'),
           email: String(r.email),
+          phone: r.phone ? String(r.phone) : '',
           country: r.country ? String(r.country) : '—',
           batch: isEnrolled ? 'September 2026 Live Cohort' : 'Not Enrolled',
           enrolledAt: String(r.created_at || new Date().toISOString().split('T')[0]),
@@ -817,6 +820,23 @@ export class DbService {
           student.avatar || ''
         ]
       });
+
+      // Also sync edits (name, email, phone, country) back to the authoritative users table
+      try {
+        await turso.execute({
+          sql: `UPDATE users SET full_name = ?, email = ?, phone = ?, country = ? WHERE id = ?`,
+          args: [
+            student.name,
+            student.email,
+            student.phone ? student.phone.trim() : '',
+            student.country && student.country !== '—' ? student.country.trim() : '',
+            student.id
+          ]
+        });
+      } catch (userErr) {
+        console.warn('Note syncing student edit to users table:', userErr);
+      }
+
       console.log(`⚡ [Turso DB] Saved student "${student.name}" (Batch: ${student.batch}) to Turso DB!`);
       return true;
     } catch (err) {
@@ -1093,6 +1113,115 @@ export class DbService {
     // Fallback removed to enforce strict backend authentication
 
     return null;
+  }
+
+  // ----------------------------------------------------------------------
+  // COUPON CODES MANAGEMENT (Turso Cloud DB)
+  // ----------------------------------------------------------------------
+  static async initCouponTable() {
+    try {
+      await turso.execute(`
+        CREATE TABLE IF NOT EXISTS coupons (
+          id TEXT PRIMARY KEY,
+          code TEXT UNIQUE NOT NULL,
+          discount_type TEXT NOT NULL DEFAULT 'percent',
+          discount_value REAL NOT NULL,
+          applies_to TEXT NOT NULL DEFAULT 'all',
+          max_uses INTEGER,
+          used_count INTEGER DEFAULT 0,
+          is_active INTEGER DEFAULT 1,
+          expires_at TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+    } catch (e) {
+      console.warn('Turso coupons table init note:', e);
+    }
+  }
+
+  static async getCoupons(): Promise<Coupon[]> {
+    try {
+      await this.initCouponTable();
+      const res = await turso.execute('SELECT * FROM coupons ORDER BY created_at DESC');
+      return res.rows.map((r: any) => ({
+        id: String(r.id),
+        code: String(r.code),
+        discountType: String(r.discount_type) === 'flat' ? 'flat' : 'percent',
+        discountValue: Number(r.discount_value || 0),
+        appliesTo: (['all', 'course', 'bundle', 'asset'].includes(String(r.applies_to))
+          ? String(r.applies_to)
+          : 'all') as Coupon['appliesTo'],
+        maxUses: r.max_uses !== null && r.max_uses !== undefined ? Number(r.max_uses) : null,
+        usedCount: Number(r.used_count || 0),
+        isActive: Number(r.is_active) === 1,
+        expiresAt: r.expires_at ? String(r.expires_at) : null,
+        createdAt: r.created_at ? String(r.created_at) : undefined,
+      }));
+    } catch (err) {
+      console.warn('Failed loading coupons from Turso DB:', err);
+      return [];
+    }
+  }
+
+  static async saveCouponToDb(coupon: Coupon): Promise<boolean> {
+    try {
+      await this.initCouponTable();
+      await turso.execute({
+        sql: `INSERT INTO coupons (
+          id, code, discount_type, discount_value, applies_to, max_uses, used_count, is_active, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          code = excluded.code,
+          discount_type = excluded.discount_type,
+          discount_value = excluded.discount_value,
+          applies_to = excluded.applies_to,
+          max_uses = excluded.max_uses,
+          is_active = excluded.is_active,
+          expires_at = excluded.expires_at`,
+        args: [
+          coupon.id,
+          coupon.code.trim().toUpperCase(),
+          coupon.discountType,
+          Number(coupon.discountValue),
+          coupon.appliesTo,
+          coupon.maxUses !== undefined && coupon.maxUses !== null ? Number(coupon.maxUses) : null,
+          Number(coupon.usedCount || 0),
+          coupon.isActive ? 1 : 0,
+          coupon.expiresAt || null
+        ]
+      });
+      return true;
+    } catch (err) {
+      console.error('Failed saving coupon to Turso DB:', err);
+      return false;
+    }
+  }
+
+  static async toggleCouponActive(couponId: string, isActive: boolean): Promise<boolean> {
+    try {
+      await this.initCouponTable();
+      await turso.execute({
+        sql: 'UPDATE coupons SET is_active = ? WHERE id = ?',
+        args: [isActive ? 1 : 0, couponId]
+      });
+      return true;
+    } catch (err) {
+      console.error('Failed toggling coupon status:', err);
+      return false;
+    }
+  }
+
+  static async deleteCouponFromDb(couponId: string): Promise<boolean> {
+    try {
+      await turso.execute({
+        sql: 'DELETE FROM coupons WHERE id = ?',
+        args: [couponId]
+      });
+      return true;
+    } catch (err) {
+      console.error('Failed deleting coupon:', err);
+      return false;
+    }
   }
 }
 

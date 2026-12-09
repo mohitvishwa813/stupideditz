@@ -124,6 +124,7 @@ export interface RegisteredStudent {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   country?: string;
   batch: string;
   enrolledAt: string;
@@ -219,4 +220,27 @@ export interface HeroShowcaseOption {
   label2: string;
   label3: string;
   label4?: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  appliesTo: 'all' | 'course' | 'bundle' | 'asset';
+  maxUses?: number | null;
+  usedCount: number;
+  isActive: boolean;
+  expiresAt?: string | null;
+  createdAt?: string;
+}
+
+export interface ValidatedCoupon {
+  id: string;
+  code: string;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  appliesTo: 'all' | 'course' | 'bundle' | 'asset';
+  discountAmount: number;
+  finalAmount: number;
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CourseSession, RegisteredStudent, StudentSubmission, VideoAsset, UserProfile, Course, HeroShowcaseOption, YouTubeBreakdown, BundlePromo, RecordedBundle } from '../types';
+import { CourseSession, RegisteredStudent, StudentSubmission, VideoAsset, UserProfile, Course, HeroShowcaseOption, YouTubeBreakdown, BundlePromo, RecordedBundle, Coupon } from '../types';
 import { StorageService } from '../services/storageService';
 import { DbService } from '../services/dbService';
 
@@ -37,7 +37,9 @@ import {
   Tv,
   Save,
   Eye,
-  EyeOff
+  EyeOff,
+  Globe,
+  Ticket
 } from 'lucide-react';
 import { soundFx } from '../utils/soundEffects';
 import { AddEditSessionModal } from './modals/AddEditSessionModal';
@@ -88,7 +90,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   recordedBundles = [],
   onUpdateRecordedBundles
 }) => {
-  const [activeTab, setActiveTab] = useState<'schedule' | 'students' | 'assets' | 'courses' | 'recorded-bundles' | 'hero' | 'promos'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'students' | 'assets' | 'courses' | 'recorded-bundles' | 'coupons' | 'hero' | 'promos'>('schedule');
   const [heroOptionsList, setHeroOptionsList] = useState<HeroShowcaseOption[]>(
     heroOptions
   );
@@ -240,22 +242,91 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [broadcastMessage, setBroadcastMessage] = useState('🔥 Doubt clearing session starts at 3:30 PM IST on Google Meet. Bring your timeline .dra files!');
   const [broadcastSentToast, setBroadcastSentToast] = useState(false);
 
-  // Sync Students live from Turso DB on mount
+  // Coupons state & form
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [couponDiscountType, setCouponDiscountType] = useState<'percent' | 'flat'>('percent');
+  const [couponDiscountValue, setCouponDiscountValue] = useState<number>(20);
+  const [couponAppliesTo, setCouponAppliesTo] = useState<'all' | 'course' | 'bundle' | 'asset'>('all');
+  const [couponMaxUses, setCouponMaxUses] = useState<string>('');
+  const [couponExpiresAt, setCouponExpiresAt] = useState<string>('');
+  const [couponIsActive, setCouponIsActive] = useState<boolean>(true);
+
+  // Sync Students & Coupons live from Turso DB on mount
   useEffect(() => {
     let isMounted = true;
     async function loadLiveStudents() {
       try {
-        const dbStudents = await DbService.getStudents();
-        if (isMounted && dbStudents) {
-          setStudents(dbStudents);
+        const [dbStudents, dbCoupons] = await Promise.all([
+          DbService.getStudents(),
+          DbService.getCoupons()
+        ]);
+        if (isMounted) {
+          if (dbStudents) setStudents(dbStudents);
+          if (dbCoupons) setCoupons(dbCoupons);
         }
       } catch (err) {
-        console.warn('Failed loading students from Turso:', err);
+        console.warn('Failed loading students/coupons from Turso:', err);
       }
     }
     loadLiveStudents();
     return () => { isMounted = false; };
   }, []);
+
+  const resetCouponForm = () => {
+    setEditingCouponId(null);
+    setCouponCodeInput('');
+    setCouponDiscountType('percent');
+    setCouponDiscountValue(20);
+    setCouponAppliesTo('all');
+    setCouponMaxUses('');
+    setCouponExpiresAt('');
+    setCouponIsActive(true);
+  };
+
+  const handleSaveCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = couponCodeInput.trim().toUpperCase();
+    if (!cleanCode || Number(couponDiscountValue) <= 0) return;
+
+    soundFx.playPop();
+    const existing = editingCouponId ? coupons.find(c => c.id === editingCouponId) : null;
+    const coupon: Coupon = {
+      id: editingCouponId || `cpn-${Date.now()}`,
+      code: cleanCode,
+      discountType: couponDiscountType,
+      discountValue: Number(couponDiscountValue),
+      appliesTo: couponAppliesTo,
+      maxUses: couponMaxUses.trim() ? Number(couponMaxUses) : null,
+      usedCount: existing ? existing.usedCount : 0,
+      isActive: couponIsActive,
+      expiresAt: couponExpiresAt.trim() || null
+    };
+
+    await DbService.saveCouponToDb(coupon);
+    const fresh = await DbService.getCoupons();
+    setCoupons(fresh);
+    resetCouponForm();
+    confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 } });
+  };
+
+  const handleToggleCoupon = async (coupon: Coupon) => {
+    soundFx.playClick();
+    const next = !coupon.isActive;
+    setCoupons(prev => prev.map(c => c.id === coupon.id ? { ...c, isActive: next } : c));
+    await DbService.toggleCouponActive(coupon.id, next);
+    const fresh = await DbService.getCoupons();
+    setCoupons(fresh);
+  };
+
+  const handleDeleteCoupon = async (id: string) => {
+    if (window.confirm('Are you sure you want to delete this coupon code?')) {
+      soundFx.playPop();
+      setCoupons(prev => prev.filter(c => c.id !== id));
+      await DbService.deleteCouponFromDb(id);
+    }
+  };
 
   // Student CRUD
   const handleAddStudent = async (newStudent: RegisteredStudent) => {
@@ -516,6 +587,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
               { id: 'schedule', label: 'Class Curriculum Studio', icon: Calendar },
               { id: 'courses', label: 'Masterclass Course Cards', icon: BookOpen },
               { id: 'recorded-bundles', label: 'Recorded Session Bundles', icon: Video },
+              { id: 'coupons', label: 'Coupon Codes', icon: Ticket },
               { id: 'students', label: 'Student Directory & CRM', icon: Users },
               { id: 'assets', label: 'Asset Vault Catalog', icon: FolderOpen },
               { id: 'hero', label: 'Hero Showcase Options', icon: Tv },
@@ -716,11 +788,21 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                               <span className="font-semibold text-white truncate max-w-[150px]">{st.name}</span>
                             </div>
                           </td>
-                          <td className="py-3 px-4 font-mono text-slate-300 truncate max-w-[180px]">
-                            {st.email}
+                          <td className="py-3 px-4 font-mono text-slate-300 max-w-[200px]">
+                            <div className="truncate">{st.email}</div>
+                            {st.phone && (
+                              <div className="text-[10px] text-slate-400 truncate mt-0.5">{st.phone}</div>
+                            )}
                           </td>
-                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">
-                            {st.country || '—'}
+                          <td className="py-3 px-4">
+                            {st.country && st.country !== '—' ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-300 border border-blue-500/20 font-mono text-[11px] font-medium">
+                                <Globe className="w-3 h-3 text-blue-400 shrink-0" />
+                                <span>{st.country}</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 font-mono text-[11px]">—</span>
+                            )}
                           </td>
                           <td className="py-3 px-4">
                             <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-md font-semibold text-[11px]">
@@ -1136,6 +1218,210 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                                 onClick={() => handleDeleteRecordedBundle(bundle.id)}
                                 className="p-1.5 text-rose-400 hover:text-white hover:bg-rose-600/20 rounded-lg transition-colors"
                                 title="Delete Bundle"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: COUPON CODES MANAGER */}
+        {activeTab === 'coupons' && (
+          <div className="mt-6 space-y-6">
+            <div className="bg-[#111422] border border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Ticket className="w-5 h-5 text-emerald-400" />
+                    {editingCouponId ? 'Edit Coupon Code' : 'Create New Coupon Code'}
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Works across Masterclass Courses, Recorded Bundles, and Asset Vault checkouts.
+                  </p>
+                </div>
+                {editingCouponId && (
+                  <button
+                    type="button"
+                    onClick={resetCouponForm}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+
+              <form onSubmit={handleSaveCoupon} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-2">
+                <div className="lg:col-span-1">
+                  <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Coupon Code</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. EARLY20"
+                    value={couponCodeInput}
+                    onChange={e => setCouponCodeInput(e.target.value.toUpperCase())}
+                    className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Discount Type</label>
+                  <select
+                    value={couponDiscountType}
+                    onChange={e => setCouponDiscountType(e.target.value as 'percent' | 'flat')}
+                    className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="percent">Percentage (%)</option>
+                    <option value="flat">Flat Amount (₹)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                    Value ({couponDiscountType === 'percent' ? '%' : '₹'})
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={couponDiscountType === 'percent' ? 99 : undefined}
+                    value={couponDiscountValue}
+                    onChange={e => setCouponDiscountValue(Number(e.target.value))}
+                    className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Applies To</label>
+                  <select
+                    value={couponAppliesTo}
+                    onChange={e => setCouponAppliesTo(e.target.value as Coupon['appliesTo'])}
+                    className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="all">All Purchases</option>
+                    <option value="course">Masterclass Courses</option>
+                    <option value="bundle">Bundles (Recorded & All-in-One)</option>
+                    <option value="asset">Individual Assets</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Max Uses (Optional)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Unlimited"
+                    value={couponMaxUses}
+                    onChange={e => setCouponMaxUses(e.target.value)}
+                    className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Expiry Date</label>
+                    <input
+                      type="date"
+                      value={couponExpiresAt}
+                      onChange={e => setCouponExpiresAt(e.target.value)}
+                      className="w-full bg-[#161a29] border border-slate-700/80 rounded-xl px-2.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-all"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{editingCouponId ? 'Update' : 'Create'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Coupons Table */}
+            <div className="bg-[#111422] border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#161a2b] text-slate-400 font-mono uppercase tracking-wider border-b border-slate-800">
+                      <th className="py-3 px-4">Code</th>
+                      <th className="py-3 px-4">Discount</th>
+                      <th className="py-3 px-4">Applies To</th>
+                      <th className="py-3 px-4">Usage</th>
+                      <th className="py-3 px-4">Expiry</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80 text-slate-200">
+                    {coupons.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-8 text-slate-500 font-mono text-xs">
+                          No coupon codes created yet. Add one above to offer discounts!
+                        </td>
+                      </tr>
+                    ) : (
+                      coupons.map(c => (
+                        <tr key={c.id} className="hover:bg-[#151928] transition-colors">
+                          <td className="py-3.5 px-4">
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-mono font-bold">
+                              {c.code}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-bold text-white">
+                            {c.discountType === 'flat' ? `₹${c.discountValue.toLocaleString('en-IN')} OFF` : `${c.discountValue}% OFF`}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-[11px] uppercase text-slate-300">
+                            {c.appliesTo === 'all' ? 'All Purchases' : c.appliesTo}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-slate-300">
+                            {c.usedCount} / {c.maxUses ?? '∞'}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-slate-400">
+                            {c.expiresAt || 'No Expiry'}
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              onClick={() => handleToggleCoupon(c)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                                c.isActive
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                                  : 'bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50'
+                              }`}
+                            >
+                              {c.isActive ? 'Active' : 'Inactive'}
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => {
+                                  soundFx.playClick();
+                                  setEditingCouponId(c.id);
+                                  setCouponCodeInput(c.code);
+                                  setCouponDiscountType(c.discountType);
+                                  setCouponDiscountValue(c.discountValue);
+                                  setCouponAppliesTo(c.appliesTo);
+                                  setCouponMaxUses(c.maxUses ? String(c.maxUses) : '');
+                                  setCouponExpiresAt(c.expiresAt || '');
+                                  setCouponIsActive(c.isActive);
+                                }}
+                                className="p-1.5 text-blue-400 hover:text-white hover:bg-blue-600/20 rounded-lg transition-colors"
+                                title="Edit Coupon"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCoupon(c.id)}
+                                className="p-1.5 text-rose-400 hover:text-white hover:bg-rose-600/20 rounded-lg transition-colors"
+                                title="Delete Coupon"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

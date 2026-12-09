@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Course, UserProfile } from '../../types';
+import { Course, UserProfile, ValidatedCoupon } from '../../types';
 import { ApiService } from '../../services/apiService';
 import { 
   X, 
@@ -18,7 +18,8 @@ import {
   ArrowRight,
   RefreshCw,
   Eye,
-  EyeOff
+  EyeOff,
+  Ticket
 } from 'lucide-react';
 import { soundFx } from '../../utils/soundEffects';
 import { loadRazorpay } from '../../utils/loadRazorpay';
@@ -48,8 +49,10 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
   
   // Coupon
   const [couponCode, setCouponCode] = useState('');
-  const [couponApplied, setCouponApplied] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<ValidatedCoupon | null>(null);
   const [couponError, setCouponError] = useState('');
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+  const [isCouponOpen, setIsCouponOpen] = useState(false);
 
   // Embedded Auth State (for guests)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin');
@@ -78,6 +81,10 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
   useEffect(() => {
     if (course) {
       setSelectedBatch(course.batch || 'September 2026 Cohort');
+      setAppliedCoupon(null);
+      setCouponCode('');
+      setCouponError('');
+      setIsCouponOpen(false);
     }
   }, [course]);
 
@@ -90,25 +97,56 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
     return () => clearInterval(interval);
   }, [resendTimer]);
 
+  // Collapse coupon box when clicking outside (if no coupon is applied yet)
+  useEffect(() => {
+    if (!isCouponOpen || appliedCoupon) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-coupon-box="true"]')) {
+        setIsCouponOpen(false);
+        setCouponError('');
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCouponOpen, appliedCoupon]);
+
   if (!isOpen || !course) return null;
 
   // Dynamic Course Pricing
   const basePrice = course.price;
   const originalPrice = course.originalPrice;
-  const discountAmount = couponApplied ? Math.round(basePrice * 0.2) : 0;
-  const finalPrice = basePrice - discountAmount;
+  const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
+  const finalPrice = appliedCoupon ? appliedCoupon.finalAmount : basePrice;
 
-  // Apply Coupon
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  // Apply Coupon (validated against Turso DB via Backend)
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError('');
-    if (couponCode.trim().toUpperCase() === 'STUPIcccccccccccccD20' || couponCode.trim().toUpperCase() === 'EARLYBccccccccccccccccIRD') {
+    if (!couponCode.trim()) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+
+    setIsValidatingCoupon(true);
+    const res = await ApiService.validateCoupon(couponCode.trim(), 'course', basePrice);
+    setIsValidatingCoupon(false);
+
+    if (res.success && res.coupon) {
       soundFx.playPop();
-      setCouponApplied(true);
+      setAppliedCoupon(res.coupon);
     } else {
       soundFx.playGlitch();
-      setCouponError('Invalid promo code.');
+      setAppliedCoupon(null);
+      setCouponError(res.message || 'Invalid promo code.');
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    soundFx.playClick();
+    setAppliedCoupon(null);
+    setCouponCode('');
+    setCouponError('');
   };
 
   // Handle Embedded Sign In
@@ -223,8 +261,14 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
         return;
       }
 
-      // 2. Create Order on Backend
-      const orderRes = await ApiService.createPaymentOrder(finalPrice, 'course', course.id, currentUser.id);
+      // 2. Create Order on Backend (pass basePrice & couponCode so backend verifies discount securely)
+      const orderRes = await ApiService.createPaymentOrder(
+        basePrice,
+        'course',
+        course.id,
+        currentUser.id,
+        appliedCoupon?.code
+      );
       
       if (!orderRes.success || !orderRes.orderId) {
         alert('Failed to initialize secure checkout. Please try again.');
@@ -664,33 +708,65 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
         </div>
 
         {/* Promo Code Input */}
-        <div className="bg-[#161a29] border border-slate-800 rounded-2xl p-4 mb-6">
-          <form onSubmit={handleApplyCoupon} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="HAVE A PROMO CODE?"
-              value={couponCode}
-              onChange={e => setCouponCode(e.target.value)}
-              className="flex-1 bg-[#10131f] border border-slate-700/80 rounded-xl px-3.5 py-2 text-xs uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-            />
+        <div className="mb-6" data-coupon-box="true">
+          {!isCouponOpen && !appliedCoupon ? (
             <button
-              type="submit"
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 rounded-xl transition-colors shrink-0"
+              type="button"
+              onClick={() => {
+                soundFx.playClick();
+                setIsCouponOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-xs font-bold text-blue-300 transition-all cursor-pointer shadow-xs"
             >
-              Apply
+              <Ticket className="w-3.5 h-3.5 text-blue-400" />
+              <span>Have a coupon code?</span>
             </button>
-          </form>
+          ) : (
+            <div className="bg-[#161a29] border border-slate-800 rounded-2xl p-4">
+              <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="ENTER COUPON CODE"
+                  value={couponCode}
+                  disabled={Boolean(appliedCoupon) || isValidatingCoupon}
+                  onChange={e => setCouponCode(e.target.value.toUpperCase())}
+                  autoFocus
+                  className="flex-1 bg-[#10131f] border border-slate-700/80 rounded-xl px-3.5 py-2 text-xs uppercase font-mono text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    className="px-4 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold rounded-xl transition-colors shrink-0"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isValidatingCoupon}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 rounded-xl transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    {isValidatingCoupon ? 'Checking...' : 'Apply'}
+                  </button>
+                )}
+              </form>
 
-          {couponApplied && (
-            <p className="text-xs text-emerald-400 font-bold font-mono mt-2">
-              ✓ Promo code "EARLYBIRD" applied: 20% Extra Discount!
-            </p>
-          )}
+              {appliedCoupon && (
+                <p className="text-xs text-emerald-400 font-bold font-mono mt-2">
+                  ✓ Promo code "{appliedCoupon.code}" applied:{' '}
+                  {appliedCoupon.discountType === 'flat'
+                    ? `₹${appliedCoupon.discountAmount.toLocaleString('en-IN')} OFF`
+                    : `${appliedCoupon.discountValue}% Extra Discount!`}
+                </p>
+              )}
 
-          {couponError && (
-            <p className="text-xs text-rose-400 font-bold font-mono mt-2">
-              ⚠️ {couponError}
-            </p>
+              {couponError && (
+                <p className="text-xs text-rose-400 font-bold font-mono mt-2">
+                  ⚠️ {couponError}
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -706,9 +782,11 @@ export const EnrollModal: React.FC<EnrollModalProps> = ({
             <span className="text-emerald-400 font-bold">-50% OFF</span>
           </div>
 
-          {couponApplied && (
+          {appliedCoupon && (
             <div className="flex justify-between text-xs text-emerald-400 font-mono">
-              <span>Promo Code Discount (20%):</span>
+              <span>
+                Promo Code ({appliedCoupon.code}):
+              </span>
               <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
             </div>
           )}
