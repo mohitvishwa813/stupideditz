@@ -3,20 +3,20 @@ import { CourseSession, RegisteredStudent, StudentSubmission, VideoAsset, UserPr
 import { StorageService } from '../services/storageService';
 import { DbService } from '../services/dbService';
 
-import { 
-  Plus, 
-  Edit3, 
-  Trash2, 
-  Link2, 
-  ExternalLink, 
-  Check, 
-  Users, 
-  Calendar, 
-  Award, 
-  FileText, 
-  Clock, 
-  RotateCcw, 
-  ShieldCheck, 
+import {
+  Plus,
+  Edit3,
+  Trash2,
+  Link2,
+  ExternalLink,
+  Check,
+  Users,
+  Calendar,
+  Award,
+  FileText,
+  Clock,
+  RotateCcw,
+  ShieldCheck,
   Search,
   DownloadCloud,
   FolderOpen,
@@ -171,10 +171,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         updatedList.push(savedBreakdown);
       }
       onUpdateYoutubeBreakdowns(updatedList);
-      
+
       // Save to cloud
       await DbService.saveYouTubeBreakdownToDb(savedBreakdown, updatedList.length);
-      
+
       // Re-fetch
       const liveData = await DbService.getYouTubeBreakdowns();
       if (liveData && liveData.length > 0) {
@@ -222,7 +222,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleToggleCoursePublish = async (course: Course) => {
     soundFx.playClick();
     const newStatus = course.isPublished === false ? true : false;
-    
+
     // Optimistically update local storage & state
     const updated = { ...course, isPublished: newStatus };
     const updatedList = StorageService.addCourse(updated);
@@ -338,11 +338,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
   // Filter sessions based on batch & search
   const filteredSessions = sessions.filter(session => {
-    const matchesBatch = 
-      selectedBatchFilter === 'All' 
-        ? true 
+    const matchesBatch =
+      selectedBatchFilter === 'All'
+        ? true
         : (session.batch === selectedBatchFilter || session.batch.toLowerCase().includes(selectedBatchFilter.toLowerCase()));
-    const matchesSearch = 
+    const matchesSearch =
       session.topic.toLowerCase().includes(searchQuery.toLowerCase()) ||
       session.dayCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
       session.dateFormatted.toLowerCase().includes(searchQuery.toLowerCase());
@@ -529,11 +529,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     soundFx.playClick();
                     setActiveTab(tab.id as any);
                   }}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 ${
-                    activeTab === tab.id
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-[#121522] text-slate-400 hover:text-slate-200 hover:bg-[#181d30] border border-slate-800'
-                  }`}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 ${activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-[#121522] text-slate-400 hover:text-slate-200 hover:bg-[#181d30] border border-slate-800'
+                    }`}
                   id={`admin-tab-${tab.id}`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -558,11 +557,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       soundFx.playClick();
                       setSelectedBatchFilter(b);
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
-                      selectedBatchFilter === b
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-[#121522] text-slate-400 hover:text-white border border-slate-800'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${selectedBatchFilter === b
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-[#121522] text-slate-400 hover:text-white border border-slate-800'
+                      }`}
                   >
                     {b === 'All' ? 'All Cohorts' : b}
                   </button>
@@ -606,9 +604,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-white">{session.topic}</span>
-                        <span className={`px-2 py-0.2 rounded text-[9px] font-bold uppercase ${
-                          session.type === 'Live Class' ? 'bg-blue-500/20 text-blue-400' : 'bg-amber-500/20 text-amber-400'
-                        }`}>
+                        <span className={`px-2 py-0.2 rounded text-[9px] font-bold uppercase ${session.type === 'Live Class' ? 'bg-blue-500/20 text-blue-400' : 'bg-amber-500/20 text-amber-400'
+                          }`}>
                           {session.type}
                         </span>
                         <span className="text-[10px] text-slate-500 font-mono">{session.batch}</span>
@@ -679,11 +676,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       soundFx.playClick();
                       setStudentBatchFilter(b);
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
-                      studentBatchFilter === b
-                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
-                        : 'bg-[#151928] text-slate-400 hover:text-white border border-slate-800'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${studentBatchFilter === b
+                      ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                      : 'bg-[#151928] text-slate-400 hover:text-white border border-slate-800'
+                      }`}
                   >
                     {b === 'All' ? 'All Batches' : b}
                   </button>
@@ -697,6 +693,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     <tr className="bg-[#161a2b] border-b border-slate-800 text-slate-300 font-mono uppercase text-[10px]">
                       <th className="py-3 px-4 font-semibold">Student Name</th>
                       <th className="py-3 px-4 font-semibold">Email</th>
+                      <th className="py-3 px-4 font-semibold">Country</th>
                       <th className="py-3 px-4 font-semibold">Assigned Cohort</th>
                       <th className="py-3 px-4 font-semibold">Progress</th>
                       <th className="py-3 px-4 font-semibold">Status</th>
@@ -706,7 +703,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   <tbody className="divide-y divide-slate-800/80 bg-[#121524]">
                     {filteredStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500 font-mono text-xs">
+                        <td colSpan={7} className="py-8 text-center text-slate-500 font-mono text-xs">
                           No students found matching current batch filter.
                         </td>
                       </tr>
@@ -722,6 +719,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           <td className="py-3 px-4 font-mono text-slate-300 truncate max-w-[180px]">
                             {st.email}
                           </td>
+                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">
+                            {st.country || '—'}
+                          </td>
                           <td className="py-3 px-4">
                             <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-md font-semibold text-[11px]">
                               {st.batch}
@@ -730,20 +730,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           <td className="py-3 px-4 font-mono text-slate-300">
                             <div className="flex items-center gap-2">
                               <div className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                                <div 
-                                  className="h-full bg-emerald-400 rounded-full" 
-                                  style={{ width: `${Math.min(100, ((st.completedDays || 0) / 26) * 100)}%` }} 
+                                <div
+                                  className="h-full bg-emerald-400 rounded-full"
+                                  style={{ width: `${Math.min(100, ((st.completedDays || 0) / 26) * 100)}%` }}
                                 />
                               </div>
                               <span className="text-[11px] font-semibold">{st.completedDays || 0}/26 Days</span>
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase font-mono ${
-                              st.status === 'Active' || !st.status
-                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase font-mono ${st.status === 'Active' || !st.status
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                              }`}>
                               {st.status || 'Active'}
                             </span>
                           </td>
@@ -947,11 +946,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         <td className="py-3.5 px-4 text-center">
                           <button
                             onClick={() => handleToggleCoursePublish(course)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
-                              course.isPublished !== false
-                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
-                                : 'bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${course.isPublished !== false
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                              : 'bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50'
+                              }`}
                             title={course.isPublished !== false ? 'Click to Hide from Landing Page' : 'Click to Unhide (Show on Landing Page)'}
                           >
                             {course.isPublished !== false ? (
@@ -1087,10 +1085,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                             )}
                           </td>
                           <td className="py-3.5 px-4 max-w-xs truncate">
-                            <a 
-                              href={bundle.driveLink} 
-                              target="_blank" 
-                              rel="noreferrer" 
+                            <a
+                              href={bundle.driveLink}
+                              target="_blank"
+                              rel="noreferrer"
                               className="text-blue-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
                             >
                               <Link2 className="w-3 h-3 shrink-0" />
@@ -1103,11 +1101,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           <td className="py-3.5 px-4 text-center">
                             <button
                               onClick={() => handleToggleRecordedBundlePublish(bundle)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
-                                bundle.isPublished !== false
-                                  ? 'bg-purple-500/15 text-purple-300 border-purple-500/30 hover:bg-purple-500/25'
-                                  : 'bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50'
-                              }`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${bundle.isPublished !== false
+                                ? 'bg-purple-500/15 text-purple-300 border-purple-500/30 hover:bg-purple-500/25'
+                                : 'bg-slate-700/30 text-slate-400 border-slate-700/50 hover:bg-slate-700/50'
+                                }`}
                             >
                               {bundle.isPublished !== false ? (
                                 <>
@@ -1392,7 +1389,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                 </div>
               </div>
             </div>
-            
+
             <div className="bg-[#121522] border border-slate-800 rounded-2xl p-6 mt-6">
               <div className="flex items-center justify-between mb-4">
                 <h4 className="text-sm font-bold text-white uppercase tracking-wider text-slate-400">YouTube Breakdowns</h4>

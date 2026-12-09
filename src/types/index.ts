@@ -124,6 +124,7 @@ export interface RegisteredStudent {
   id: string;
   name: string;
   email: string;
+  country?: string;
   batch: string;
   enrolledAt: string;
   status: 'Active' | 'Completed' | 'Pending';
@@ -198,6 +199,7 @@ export interface UserProfile {
   name: string;
   email: string;
   phone?: string;
+  country?: string;
   role: 'student' | 'admin' | 'guest';
   avatar: string;
   isEnrolled: boolean;

@@ -25,13 +25,14 @@ export class ApiService {
     phone: string,
     email: string,
     password: string,
-    otp: string
+    otp: string,
+    country: string = ''
   ): Promise<{ success: boolean; message: string; user?: UserProfile; token?: string }> {
     try {
       const res = await fetch(`${API_BASE_URL}/verify-otp-register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, phone, email, password, otp }),
+        body: JSON.stringify({ fullName, phone, country, email, password, otp }),
       });
       const data = await res.json();
       return data;

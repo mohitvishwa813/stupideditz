@@ -30,6 +30,7 @@ export async function initDbSchema() {
         password_hash TEXT NOT NULL,
         full_name TEXT NOT NULL,
         phone TEXT,
+        country TEXT,
         avatar_url TEXT,
         role TEXT DEFAULT 'student',
         status TEXT DEFAULT 'active',
@@ -37,9 +38,14 @@ export async function initDbSchema() {
       )
     `);
 
-    // Ensure phone column exists
+    // Ensure phone and country columns exist
     try {
       await db.execute(`ALTER TABLE users ADD COLUMN phone TEXT`);
+    } catch {
+      // Column may already exist
+    }
+    try {
+      await db.execute(`ALTER TABLE users ADD COLUMN country TEXT`);
     } catch {
       // Column may already exist
     }

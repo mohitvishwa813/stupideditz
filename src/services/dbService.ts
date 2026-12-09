@@ -757,8 +757,13 @@ export class DbService {
   // Fetch Students Roster from Turso
   static async getStudents(): Promise<RegisteredStudent[]> {
     try {
+      try {
+        await turso.execute(`ALTER TABLE users ADD COLUMN country TEXT`);
+      } catch {
+        // Column may already exist
+      }
       let res = await turso.execute(`
-        SELECT u.id, u.full_name, u.email, u.avatar_url, u.status as user_status, u.created_at,
+        SELECT u.id, u.full_name, u.email, u.country, u.avatar_url, u.status as user_status, u.created_at,
                (SELECT COUNT(*) FROM payment_orders p WHERE p.user_id = u.id AND p.status = 'paid' AND (p.item_type = 'course' OR p.item_type = 'bundle')) as purchases_count
         FROM users u 
         WHERE u.role = 'student'
@@ -771,6 +776,7 @@ export class DbService {
           id: String(r.id),
           name: String(r.full_name || 'Student'),
           email: String(r.email),
+          country: r.country ? String(r.country) : '—',
           batch: isEnrolled ? 'September 2026 Live Cohort' : 'Not Enrolled',
           enrolledAt: String(r.created_at || new Date().toISOString().split('T')[0]),
           status: isEnrolled ? 'Active' : 'Pending',

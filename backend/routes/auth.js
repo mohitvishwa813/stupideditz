@@ -120,7 +120,7 @@ router.post('/send-otp', async (req, res) => {
 // ----------------------------------------------------------------------
 router.post('/verify-otp-register', async (req, res) => {
   try {
-    const { fullName, phone, email, password, otp } = req.body;
+    const { fullName, phone, country, email, password, otp } = req.body;
     if (!fullName || !email || !password || !otp) {
       return res.status(400).json({ success: false, message: 'Please provide all required fields.' });
     }
@@ -160,11 +160,13 @@ router.post('/verify-otp-register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'This email is already registered. Please sign in instead.' });
     }
 
+    const cleanCountry = country ? String(country).trim() : '';
+
     // Insert user into Turso Cloud Database
     await db.execute({
-      sql: `INSERT INTO users (id, email, password_hash, full_name, phone, avatar_url, role, status)
-            VALUES (?, ?, ?, ?, ?, ?, 'student', 'active')`,
-      args: [userId, cleanEmail, passwordHash, fullName.trim(), phone ? phone.trim() : '', avatarUrl]
+      sql: `INSERT INTO users (id, email, password_hash, full_name, phone, country, avatar_url, role, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'student', 'active')`,
+      args: [userId, cleanEmail, passwordHash, fullName.trim(), phone ? phone.trim() : '', cleanCountry, avatarUrl]
     });
 
     const jwtSecret = process.env.JWT_SECRET || 'stupideditz_secret_key_2026';
@@ -174,6 +176,8 @@ router.post('/verify-otp-register', async (req, res) => {
       id: userId,
       name: fullName.trim(),
       email: cleanEmail,
+      phone: phone ? phone.trim() : '',
+      country: cleanCountry,
       role: 'student',
       avatar: String(avatarUrl),
       isEnrolled: false,
@@ -212,7 +216,7 @@ router.post('/login', async (req, res) => {
 
     // Query Turso Cloud DB for user account
     const result = await db.execute({
-      sql: `SELECT id, email, password_hash, full_name, phone, role, avatar_url FROM users WHERE LOWER(email) = ?`,
+      sql: `SELECT id, email, password_hash, full_name, phone, country, role, avatar_url FROM users WHERE LOWER(email) = ?`,
       args: [cleanEmail]
     });
 
@@ -260,6 +264,8 @@ router.post('/login', async (req, res) => {
       id: String(row.id),
       name: String(row.full_name),
       email: String(row.email),
+      phone: row.phone ? String(row.phone) : '',
+      country: row.country ? String(row.country) : '',
       role: String(row.role) === 'admin' ? 'admin' : 'student',
       avatar: String(row.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'),
       isEnrolled: isEnrolled,
