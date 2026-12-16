@@ -116,8 +116,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="flex items-center gap-3 group text-left focus:outline-none"
             id="brand-logo-btn"
           >
-            <div className="relative w-9 h-9 rounded-xl bg-[#141828] border border-slate-700/80 flex items-center justify-center group-hover:border-blue-500/50 transition-colors shadow-xs">
-              <Film className="w-4.5 h-4.5 text-blue-400" />
+            <div className="relative w-10 h-10 rounded-xl bg-[#0b0d14] border border-slate-700/80 flex items-center justify-center p-1 group-hover:border-blue-500/50 transition-colors shadow-xs">
+              <img src="/logo-mark.png" alt="Stupid Editz Logo" className="w-full h-full object-contain" />
               <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-[#0b0d14]" />
             </div>
             <div>

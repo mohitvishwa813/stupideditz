@@ -4,9 +4,10 @@ import { Film, Heart, Youtube, Instagram, Twitter, Shield, Mail, ArrowUpRight } 
 interface FooterProps {
   onNavigate: (view: 'home' | 'student-portal' | 'admin-console' | 'assets' | 'breakdowns') => void;
   onOpenLogin?: () => void;
+  hasPublishedCourses?: boolean;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenLogin }) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenLogin, hasPublishedCourses = true }) => {
   return (
     <footer className="bg-[#070910] border-t border-slate-800/80 text-slate-400 text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -14,15 +15,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenLogin }) => {
           {/* Brand Col */}
           <div className="space-y-3 md:col-span-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold shadow-xs">
-                <Film className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl bg-[#0b0d14] border border-slate-700/80 flex items-center justify-center p-1 shadow-xs">
+                <img src="/logo-mark.png" alt="Stupid Editz Logo" className="w-full h-full object-contain" />
               </div>
               <span className="font-extrabold text-white text-base tracking-tight">
                 STUPID<span className="text-blue-500">EDITZ</span>
               </span>
             </div>
             <p className="text-xs text-slate-400 max-w-md leading-relaxed">
-              The premier DaVinci Resolve & documentary motion masterclass. Helping editors craft high-retention stories, master keyboard workflows, and build high-earning editing careers.
+              {hasPublishedCourses
+                ? 'The premier DaVinci Resolve & documentary motion masterclass. Helping editors craft high-retention stories, master keyboard workflows, and build high-earning editing careers.'
+                : 'The premier DaVinci Resolve & documentary motion editing hub. Helping editors craft high-retention stories, master studio workflows, and unlock professional creator assets.'}
             </p>
             <div className="flex items-center gap-3 pt-1 text-slate-400">
               <a href="https://youtube.com/@stupidmaan?si=PkbOEpfa33QZTMA9" target="_blank" rel="noreferrer" className="hover:text-red-500 transition-colors">
@@ -42,7 +45,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenLogin }) => {
             <ul className="space-y-1.5 text-xs">
               <li>
                 <button onClick={() => onNavigate('home')} className="hover:text-white transition-colors">
-                  Masterclass Dashboard
+                  {hasPublishedCourses ? 'Masterclass Dashboard' : 'Home Dashboard'}
                 </button>
               </li>
               <li>

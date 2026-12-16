@@ -307,6 +307,7 @@ export default function App() {
       <Footer
         onNavigate={handleNavigate}
         onOpenLogin={() => handleOpenLogin('signin')}
+        hasPublishedCourses={courses.some(c => c.isPublished !== false)}
       />
 
       {/* Authentication Sign-In & Register Modal */}

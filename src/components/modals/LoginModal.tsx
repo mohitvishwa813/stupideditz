@@ -272,8 +272,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#141726] border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-xs">
-              SE
+            <div className="w-9 h-9 rounded-xl bg-[#0b0d14] border border-slate-700/80 flex items-center justify-center p-1 shadow-xs">
+              <img src="/logo-mark.png" alt="Stupid Editz Logo" className="w-full h-full object-contain" />
             </div>
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-400 font-mono">
